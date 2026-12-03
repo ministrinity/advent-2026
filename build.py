@@ -11,6 +11,29 @@ DAYS, IMG = ROOT / "days", ROOT / "img"
 # Forrest Frank's "24 Days of Jesus" series (@hiforrest). The feed only holds the latest 15 uploads, so finds are kept.
 FEED = "https://www.youtube.com/feeds/videos.xml?channel_id=UCLtNLP4wxWCVUv8bSgIfNvw"
 VIDEOS = ROOT / "videos.txt"
+SITE = "https://ministrinity.github.io/advent-2026/"
+SHARE = ROOT / "share"   # share/dec-N.html: a day's own link, so a chat shows that day's title and photo
+
+
+def card(title, url, image):
+    """The tags chat apps read for a link's preview."""
+    return (f'<meta property="og:title" content="{html.escape(title)}">\n'
+            f'<meta property="og:description" content="Advent devotionals from Hillsong Creative, a new one each day.">\n'
+            f'<meta property="og:type" content="article">\n<meta property="og:url" content="{url}">\n'
+            + (f'<meta property="og:image" content="{image}">\n<meta name="twitter:card" content="summary_large_image">\n' if image else ""))
+
+
+def photo(n):
+    return f"{SITE}img/dec-{n}.jpg" if (IMG / f"dec-{n}.jpg").exists() else ""
+
+
+def share_page(n, title):
+    SHARE.mkdir(exist_ok=True)
+    (SHARE / f"dec-{n}.html").write_text(
+        f'<!doctype html>\n<meta charset="utf-8">\n<meta name="robots" content="noindex,nofollow">\n<title>{html.escape(title)}</title>\n'
+        + card(title, f"{SITE}share/dec-{n}.html", photo(n))
+        + f'<meta http-equiv="refresh" content="0;url=../#dec-{n}">\n<a href="../#dec-{n}">{html.escape(title)}</a>\n',
+        encoding="utf-8", newline="\n")
 
 
 def series(feed):
@@ -74,6 +97,9 @@ def article(n, video):
         out.append(f'<p class="video yt-{video}"><a href="https://www.youtube.com/watch?v={video}" data-yt="{video}" '
                    f'style="background-image:url(https://i.ytimg.com/vi/{video}/hqdefault.jpg)">'
                    f'<span>▶ 24 Days of Jesus · Day {n} (Forrest Frank)</span></a></p>')
+    heading = title.title() if title else f"December {n}"
+    share_page(n, f"{heading} · Advent, by {signer}")
+    out.append(f'<div><button class="share" data-url="{SITE}share/dec-{n}.html" data-title="{e(heading)}">Share this day</button></div>')
     return "\n".join(out + ["</article>"])
 
 
@@ -86,7 +112,7 @@ def build():
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>Advent Devotionals 2026</title>
-<style>
+{card("Advent Devotionals 2026", SITE, photo(have[-1]) if have else "")}<style>
 body{{margin:0;background:#0e1712;color:#e9e6da;font:18px/1.6 Georgia,serif}}
 main{{max-width:720px;margin:auto;padding:24px}}
 h1{{color:#dcebdd;font-weight:normal}} h4{{color:#e8b25a;font-variant:small-caps;letter-spacing:.08em;margin:0}}
@@ -100,13 +126,18 @@ img{{width:100%;border-radius:8px}}
 .video span{{background:#000b;color:#e8b25a;padding:10px 14px;width:100%;border-radius:0 0 8px 8px}}
 .jump a{{display:flex;align-items:center;gap:14px;background:#1f2f25;border:1px solid #e8b25a;border-radius:10px;padding:10px;margin:0 0 18px;color:#e8b25a;text-decoration:none}}
 .jump img-v{{width:120px;aspect-ratio:16/9;border-radius:6px;background-size:cover;background-position:center}}
+.share{{background:#1f2f25;color:#e8b25a;border:1px solid #e8b25a;border-radius:10px;padding:10px 18px;font:inherit;cursor:pointer}}
 #player{{position:fixed;inset:0;background:#000;display:flex;flex-direction:column}} #player iframe{{flex:1;border:0}}
 #player button{{background:#16221b;color:#e8b25a;border:0;padding:14px;font:inherit}}
 </style></head><body><main>
 <h1>Advent Devotionals</h1>
+<button class="share" data-url="{SITE}" data-title="Advent Devotionals 2026">Share this page</button>
 <nav>{cal}</nav>
 {chr(10).join(article(n, vids.get(n)) for n in have)}
 </main><script>
+document.addEventListener('click',function(e){{var s=e.target.closest('button.share');if(!s)return;var u=s.dataset.url;
+if(navigator.share)navigator.share({{title:s.dataset.title,url:u}}).catch(function(){{}});
+else navigator.clipboard.writeText(u).then(function(){{s.textContent='Link copied';}},function(){{prompt('Copy this link',u);}});}});
 document.addEventListener('click',function(e){{var a=e.target.closest('a[data-yt]');if(!a)return;e.preventDefault();
 var p=document.createElement('div');p.id='player';p.innerHTML='<button>✕ Close</button><iframe allow="autoplay; fullscreen; encrypted-media" allowfullscreen src="https://www.youtube.com/embed/'+a.dataset.yt+'?autoplay=1"></iframe>';
 p.firstChild.onclick=function(){{p.remove();if(document.fullscreenElement)document.exitFullscreen();}};
@@ -125,7 +156,7 @@ if __name__ == "__main__":
     if publish:
         def git(*a):
             return subprocess.run(["git", "-C", str(ROOT), *a], check=True, capture_output=True, text=True).stdout
-        git("add", "index.html", "videos.txt")
+        git("add", "index.html", "videos.txt", "share")
         if git("diff", "--cached", "--name-only").strip():
             git("commit", "-m", "Advent videos")
             git("push")
