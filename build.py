@@ -63,6 +63,10 @@ def article(n, video):
     e = html.escape
     out = [f'<article id="dec-{n}">', f"<h4>Advent · {e(date)}</h4>",
            f"<h2>{e(title.title() if title else f'December {n}')}</h2>", f'<p class="by">By {e(signer)}</p>']
+    if video:   # straight to the video from the top of the day (a div: the TV app takes only p, h and img)
+        out.append(f'<div class="jump"><a href="https://www.youtube.com/watch?v={video}" data-yt="{video}">'
+                   f'<img-v style="background-image:url(https://i.ytimg.com/vi/{video}/mqdefault.jpg)"></img-v>'
+                   f'▶ Watch today’s video</a></div>')
     if (IMG / f"dec-{n}.jpg").exists():
         out.append(f'<img src="img/dec-{n}.jpg" alt="December {n}">')
     out += ["<p>" + "<br>".join(e(l) for l in p.splitlines()) + "</p>" for p in body]
@@ -94,6 +98,8 @@ article{{background:#16221b;border:1px solid #263a2e;border-radius:12px;padding:
 img{{width:100%;border-radius:8px}}
 .video a{{display:flex;align-items:flex-end;aspect-ratio:16/9;border-radius:8px;background-size:cover;background-position:center;text-decoration:none}}
 .video span{{background:#000b;color:#e8b25a;padding:10px 14px;width:100%;border-radius:0 0 8px 8px}}
+.jump a{{display:flex;align-items:center;gap:14px;background:#1f2f25;border:1px solid #e8b25a;border-radius:10px;padding:10px;margin:0 0 18px;color:#e8b25a;text-decoration:none}}
+.jump img-v{{width:120px;aspect-ratio:16/9;border-radius:6px;background-size:cover;background-position:center}}
 #player{{position:fixed;inset:0;background:#000;display:flex;flex-direction:column}} #player iframe{{flex:1;border:0}}
 #player button{{background:#16221b;color:#e8b25a;border:0;padding:14px;font:inherit}}
 </style></head><body><main>
