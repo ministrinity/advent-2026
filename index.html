@@ -13,6 +13,10 @@ nav a,nav span{text-align:center;padding:8px;border-radius:6px;background:#16221
 nav span{color:#31443a}
 article{background:#16221b;border:1px solid #263a2e;border-radius:12px;padding:24px;margin:0 0 32px}
 img{width:100%;border-radius:8px}
+.video a{display:flex;align-items:flex-end;aspect-ratio:16/9;border-radius:8px;background-size:cover;background-position:center;text-decoration:none}
+.video span{background:#000b;color:#e8b25a;padding:10px 14px;width:100%;border-radius:0 0 8px 8px}
+#player{position:fixed;inset:0;background:#000;display:flex;flex-direction:column} #player iframe{flex:1;border:0}
+#player button{background:#16221b;color:#e8b25a;border:0;padding:14px;font:inherit}
 </style></head><body><main>
 <h1>Advent Devotionals</h1>
 <nav><a href="#dec-1">1</a><a href="#dec-2">2</a><a href="#dec-3">3</a><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span><span>24</span><span>25</span></nav>
@@ -36,6 +40,7 @@ img{width:100%;border-radius:8px}
 <p>May you rest in the wonder of all he has done for you and be bold in sharing your testimonies with all those around you this Advent.</p>
 <p>Much love,</p>
 <p>Andrina</p>
+<p class="video yt-LHkaz4YHYgM"><a href="https://www.youtube.com/watch?v=LHkaz4YHYgM" data-yt="LHkaz4YHYgM" style="background-image:url(https://i.ytimg.com/vi/LHkaz4YHYgM/hqdefault.jpg)"><span>▶ 24 Days of Jesus · Day 1 (Forrest Frank)</span></a></p>
 </article>
 <article id="dec-2">
 <h4>Advent · Wednesday 2 December</h4>
@@ -55,6 +60,7 @@ img{width:100%;border-radius:8px}
 <p>May our answer to Him always be yes!</p>
 <p>Love and blessings</p>
 <p>Asia</p>
+<p class="video yt-5LLqFPSj1Pg"><a href="https://www.youtube.com/watch?v=5LLqFPSj1Pg" data-yt="5LLqFPSj1Pg" style="background-image:url(https://i.ytimg.com/vi/5LLqFPSj1Pg/hqdefault.jpg)"><span>▶ 24 Days of Jesus · Day 2 (Forrest Frank)</span></a></p>
 </article>
 <article id="dec-3">
 <h4>Advent · Thursday 3 December</h4>
@@ -68,5 +74,11 @@ img{width:100%;border-radius:8px}
 <p>“And Jesus grew in wisdom and stature, and in favor with God and man.” (Luke 2:52)</p>
 <p>In the hidden place, may you find blessings this Christmas,</p>
 <p>Sara</p>
+<p class="video yt-zz4drT99hW4"><a href="https://www.youtube.com/watch?v=zz4drT99hW4" data-yt="zz4drT99hW4" style="background-image:url(https://i.ytimg.com/vi/zz4drT99hW4/hqdefault.jpg)"><span>▶ 24 Days of Jesus · Day 3 (Forrest Frank)</span></a></p>
 </article>
-</main></body></html>
+</main><script>
+document.addEventListener('click',function(e){var a=e.target.closest('a[data-yt]');if(!a)return;e.preventDefault();
+var p=document.createElement('div');p.id='player';p.innerHTML='<button>✕ Close</button><iframe allow="autoplay; fullscreen; encrypted-media" allowfullscreen src="https://www.youtube.com/embed/'+a.dataset.yt+'?autoplay=1"></iframe>';
+p.firstChild.onclick=function(){p.remove();if(document.fullscreenElement)document.exitFullscreen();};
+document.body.appendChild(p);if(p.requestFullscreen)p.requestFullscreen().catch(function(){});});
+</script></body></html>

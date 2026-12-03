@@ -4,10 +4,40 @@ Each JSON maps a day number to {text, img (data: URL)}. The text is kept verbati
 the page is made only from those files, so a rebuild never changes wording.
 Usage: python build.py [saved.json ...]
 """
-import base64, html, json, pathlib, sys, datetime
+import base64, html, json, pathlib, re, subprocess, sys, datetime, urllib.request
 
 ROOT = pathlib.Path(__file__).parent
 DAYS, IMG = ROOT / "days", ROOT / "img"
+# Forrest Frank's "24 Days of Jesus" series (@hiforrest). The feed only holds the latest 15 uploads, so finds are kept.
+FEED = "https://www.youtube.com/feeds/videos.xml?channel_id=UCLtNLP4wxWCVUv8bSgIfNvw"
+VIDEOS = ROOT / "videos.txt"
+
+
+def series(feed):
+    """{day: video id} for the 2026 series' entries in the channel feed."""
+    found = {}
+    for e in feed.split("<entry>")[1:]:
+        vid = re.search(r"<yt:videoId>([\w-]{11})<", e)
+        day = re.search(r"<title>24 DAYS OF JESUS \(day (\d+)", e, re.I)
+        new = re.search(r"<published>2026-1[12]-", e)
+        if vid and day and new and 1 <= int(day[1]) <= 24:
+            found.setdefault(int(day[1]), vid[1])
+    return found
+
+
+assert series("<entry><yt:videoId>abcdefghijk</yt:videoId><title>24 DAYS OF JESUS (day 7, Luke 7)</title>"
+              "<published>2026-12-07T04:00:00+00:00</published></entry>") == {7: "abcdefghijk"}
+
+
+def videos():
+    have = {int(a): b for a, b in (l.split() for l in VIDEOS.read_text().splitlines())} if VIDEOS.exists() else {}
+    try:
+        with urllib.request.urlopen(FEED, timeout=20) as r:
+            have = {**series(r.read().decode("utf-8")), **have}
+    except OSError as x:
+        print("videos: feed not read:", x)
+    VIDEOS.write_text("".join(f"{n} {v}\n" for n, v in sorted(have.items())), newline="\n")
+    return have
 
 
 def add(path):
@@ -21,7 +51,7 @@ def add(path):
         print(f"dec-{n}: {len(d['text'])} chars, image {'yes' if d.get('img') else 'NO'}")
 
 
-def article(n):
+def article(n, video):
     text = (DAYS / f"dec-{n}.txt").read_text(encoding="utf-8").strip()
     paras = [p.strip() for p in text.replace("\r", "").split("\n\n") if p.strip()]
     signer = paras[-1].splitlines()[-1].strip()
@@ -36,11 +66,16 @@ def article(n):
     if (IMG / f"dec-{n}.jpg").exists():
         out.append(f'<img src="img/dec-{n}.jpg" alt="December {n}">')
     out += ["<p>" + "<br>".join(e(l) for l in p.splitlines()) + "</p>" for p in body]
+    if video:   # the TV app reads the id from the class; the thumbnail is CSS so the app doesn't take it for the day's photo
+        out.append(f'<p class="video yt-{video}"><a href="https://www.youtube.com/watch?v={video}" data-yt="{video}" '
+                   f'style="background-image:url(https://i.ytimg.com/vi/{video}/hqdefault.jpg)">'
+                   f'<span>▶ 24 Days of Jesus · Day {n} (Forrest Frank)</span></a></p>')
     return "\n".join(out + ["</article>"])
 
 
 def build():
     have = sorted(int(p.stem[4:]) for p in DAYS.glob("dec-*.txt"))
+    vids = videos()
     cal = "".join(f'<a href="#dec-{n}">{n}</a>' if n in have else f"<span>{n}</span>" for n in range(1, 26))
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -57,17 +92,35 @@ nav a,nav span{{text-align:center;padding:8px;border-radius:6px;background:#1622
 nav span{{color:#31443a}}
 article{{background:#16221b;border:1px solid #263a2e;border-radius:12px;padding:24px;margin:0 0 32px}}
 img{{width:100%;border-radius:8px}}
+.video a{{display:flex;align-items:flex-end;aspect-ratio:16/9;border-radius:8px;background-size:cover;background-position:center;text-decoration:none}}
+.video span{{background:#000b;color:#e8b25a;padding:10px 14px;width:100%;border-radius:0 0 8px 8px}}
+#player{{position:fixed;inset:0;background:#000;display:flex;flex-direction:column}} #player iframe{{flex:1;border:0}}
+#player button{{background:#16221b;color:#e8b25a;border:0;padding:14px;font:inherit}}
 </style></head><body><main>
 <h1>Advent Devotionals</h1>
 <nav>{cal}</nav>
-{chr(10).join(article(n) for n in have)}
-</main></body></html>
+{chr(10).join(article(n, vids.get(n)) for n in have)}
+</main><script>
+document.addEventListener('click',function(e){{var a=e.target.closest('a[data-yt]');if(!a)return;e.preventDefault();
+var p=document.createElement('div');p.id='player';p.innerHTML='<button>✕ Close</button><iframe allow="autoplay; fullscreen; encrypted-media" allowfullscreen src="https://www.youtube.com/embed/'+a.dataset.yt+'?autoplay=1"></iframe>';
+p.firstChild.onclick=function(){{p.remove();if(document.fullscreenElement)document.exitFullscreen();}};
+document.body.appendChild(p);if(p.requestFullscreen)p.requestFullscreen().catch(function(){{}});}});
+</script></body></html>
 """
     (ROOT / "index.html").write_text(page, encoding="utf-8", newline="\n")
     print("index.html:", ", ".join(f"dec-{n}" for n in have))
 
 
 if __name__ == "__main__":
-    for p in sys.argv[1:]:
+    publish = "--publish" in sys.argv   # the afternoon task: pushes only when something changed (a new video)
+    for p in (a for a in sys.argv[1:] if a != "--publish"):
         add(p)
     build()
+    if publish:
+        def git(*a):
+            return subprocess.run(["git", "-C", str(ROOT), *a], check=True, capture_output=True, text=True).stdout
+        git("add", "index.html", "videos.txt")
+        if git("diff", "--cached", "--name-only").strip():
+            git("commit", "-m", "Advent videos")
+            git("push")
+            print("published")
