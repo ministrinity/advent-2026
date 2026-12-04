@@ -70,7 +70,12 @@ def add(path):
         DAYS.mkdir(exist_ok=True); IMG.mkdir(exist_ok=True)
         (DAYS / f"dec-{n}.txt").write_text(d["text"], encoding="utf-8", newline="\n")
         if d.get("img"):
-            (IMG / f"dec-{n}.jpg").write_bytes(base64.b64decode(d["img"].split(",", 1)[1]))
+            raw = base64.b64decode(d["img"].split(",", 1)[1])
+            # Refuse a picture another day already has: a wrong capture once slipped in as a copy of Dec 4.
+            for other in IMG.glob("dec-*.jpg"):
+                if other.name != f"dec-{n}.jpg" and other.read_bytes() == raw:
+                    raise SystemExit(f"dec-{n} image is identical to {other.name}; re-save the photo from WhatsApp")
+            (IMG / f"dec-{n}.jpg").write_bytes(raw)
         print(f"dec-{n}: {len(d['text'])} chars, image {'yes' if d.get('img') else 'NO'}")
 
 
