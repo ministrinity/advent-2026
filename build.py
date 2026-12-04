@@ -4,7 +4,7 @@ Each JSON maps a day number to {text, img (data: URL)}. The text is kept verbati
 the page is made only from those files, so a rebuild never changes wording.
 Usage: python build.py [saved.json ...]
 """
-import base64, html, json, pathlib, re, subprocess, sys, datetime, urllib.request
+import base64, hashlib, html, json, pathlib, re, subprocess, sys, datetime, urllib.request
 
 ROOT = pathlib.Path(__file__).parent
 DAYS, IMG = ROOT / "days", ROOT / "img"
@@ -23,8 +23,13 @@ def card(title, url, image):
             + (f'<meta property="og:image" content="{image}">\n<meta name="twitter:card" content="summary_large_image">\n' if image else ""))
 
 
+def img_src(n):
+    # The version follows the bytes: a corrected photo gets a new address, so browsers and the TVs fetch it again.
+    return f"img/dec-{n}.jpg?v={hashlib.md5((IMG / f'dec-{n}.jpg').read_bytes()).hexdigest()[:8]}"
+
+
 def photo(n):
-    return f"{SITE}img/dec-{n}.jpg" if (IMG / f"dec-{n}.jpg").exists() else ""
+    return SITE + img_src(n) if (IMG / f"dec-{n}.jpg").exists() else ""
 
 
 def share_page(n, title):
@@ -96,7 +101,7 @@ def article(n, video):
                    f'<img-v style="background-image:url(https://i.ytimg.com/vi/{video}/mqdefault.jpg)"></img-v>'
                    f'▶ Watch today’s video</a></div>')
     if (IMG / f"dec-{n}.jpg").exists():
-        out.append(f'<img src="img/dec-{n}.jpg" alt="December {n}">')
+        out.append(f'<img src="{img_src(n)}" alt="December {n}">')
     out += ["<p>" + "<br>".join(e(l) for l in p.splitlines()) + "</p>" for p in body]
     if video:   # the TV app reads the id from the class; the thumbnail is CSS so the app doesn't take it for the day's photo
         out.append(f'<p class="video yt-{video}"><a href="https://www.youtube.com/watch?v={video}" data-yt="{video}" '
@@ -153,16 +158,74 @@ document.body.appendChild(p);if(p.requestFullscreen)p.requestFullscreen().catch(
     print("index.html:", ", ".join(f"dec-{n}" for n in have))
 
 
+def publish(message):
+    def git(*a):
+        return subprocess.run(["git", "-C", str(ROOT), *a], check=True, capture_output=True, text=True).stdout
+    git("add", "index.html", "videos.txt", "share", *(p for p in ("days", "img") if (ROOT / p).exists()))
+    if git("diff", "--cached", "--name-only").strip():
+        git("commit", "-m", message)
+        git("push")
+        print("published")
+
+
+def logged(name):
+    f = ROOT / name
+    return {int(m[1]) for m in re.finditer(r"^dec-(\d+)", f.read_text() if f.exists() else "", re.M)}
+
+
+def todo(today, forwarded, missed, on_page):
+    """What a run still has to do on December `today`; empty means nothing."""
+    jobs = [f"today: dec-{today} is not forwarded"] if today not in forwarded else []
+    jobs += [f"missed day: dec-{m}" for m in range(4, today) if m not in forwarded | missed][:1]
+    jobs += [f"page: dec-{m} was forwarded but is not on the page" for m in sorted(forwarded - on_page)]
+    return jobs
+
+
+assert todo(5, {1, 2, 3, 4, 5}, set(), {1, 2, 3, 4, 5}) == []
+assert todo(7, {4, 6}, set(), {4}) == ["today: dec-7 is not forwarded", "missed day: dec-5", "page: dec-6 was forwarded but is not on the page"]
+
+
+def status():
+    now = datetime.datetime.now()
+    print("now:", now.strftime("%A %d/%m/%Y %H:%M"))
+    if (now.year, now.month) != (2026, 12) or not 4 <= now.day <= 25:
+        return print("NOTHING TO DO: outside 4-25 December 2026.")
+    jobs = todo(now.day, logged("forwarded.log"), logged("missed.log"), {int(p.stem[4:]) for p in DAYS.glob("dec-*.txt")})
+    if not jobs:
+        return print("NOTHING TO DO. End the run now with one line.")
+    print("\n".join(jobs), "\n\n" + (ROOT / "RUNBOOK.md").read_text(encoding="utf-8"))
+
+
+def log(name, day, note):
+    assert 4 <= day <= 25, day
+    with (ROOT / name).open("a", encoding="utf-8") as f:
+        f.write(f"dec-{day} {note} {datetime.datetime.now():%d/%m %H:%M}\n")
+    print("logged", name, day)
+
+
 if __name__ == "__main__":
-    publish = "--publish" in sys.argv   # the afternoon task: pushes only when something changed (a new video)
-    for p in (a for a in sys.argv[1:] if a != "--publish"):
-        add(p)
-    build()
-    if publish:
-        def git(*a):
-            return subprocess.run(["git", "-C", str(ROOT), *a], check=True, capture_output=True, text=True).stdout
-        git("add", "index.html", "videos.txt", "share")
-        if git("diff", "--cached", "--name-only").strip():
-            git("commit", "-m", "Advent videos")
-            git("push")
-            print("published")
+    # The scheduled runs use only --status, --sent N, --notfound N and --day, so one permission rule covers them all.
+    args = sys.argv[1:]
+    sys.stdout.reconfigure(encoding="utf-8") if sys.stdout else None
+    if args[:1] == ["--status"]:
+        status()
+    elif args[:1] == ["--sent"]:
+        log("forwarded.log", int(args[1]), "forwarded")
+    elif args[:1] == ["--notfound"]:
+        log("missed.log", int(args[1]), "not found")
+    elif args == ["--day"]:
+        saved = [p for p in (pathlib.Path.home() / "Downloads").glob("advent-dec-*.json") if re.fullmatch(r"advent-dec-\d+\.json", p.name)]
+        if not saved:
+            raise SystemExit("no advent-dec-N.json in Downloads")
+        for p in saved:
+            add(p)
+        build()
+        publish("Add " + ", ".join(p.stem[7:] for p in saved))
+        for p in saved:
+            p.unlink()
+    else:   # [saved.json ...] [--publish]; the afternoon task uses --publish and pushes only when a video is new
+        for p in (a for a in args if a != "--publish"):
+            add(p)
+        build()
+        if "--publish" in args:
+            publish("Advent videos")
