@@ -84,6 +84,14 @@ def add(path):
         print(f"dec-{n}: {len(d['text'])} chars, image {'yes' if d.get('img') else 'NO'}")
 
 
+def byline(name):
+    # The TV's card reads this from the raw page, so "Jo & Annie" keeps a plain & (valid HTML before a space).
+    return html.escape(name, quote=False).replace("&amp; ", "& ")
+
+
+assert byline("Jo & Annie") == "Jo & Annie" and byline("<b>") == "&lt;b&gt;"
+
+
 def article(n, video):
     text = (DAYS / f"dec-{n}.txt").read_text(encoding="utf-8").strip()
     paras = [p.strip() for p in text.replace("\r", "").split("\n\n") if p.strip()]
@@ -95,7 +103,7 @@ def article(n, video):
         else datetime.date(2026, 12, n).strftime("%A %#d December")
     e = html.escape
     out = [f'<article id="dec-{n}">', f"<h4>Advent · {e(date)}</h4>",
-           f"<h2>{e(title.title() if title else f'December {n}')}</h2>", f'<p class="by">By {e(signer)}</p>']
+           f"<h2>{e(title.title() if title else f'December {n}')}</h2>", f'<p class="by">By {byline(signer)}</p>']
     if video:   # straight to the video from the top of the day (a div: the TV app takes only p, h and img)
         out.append(f'<div class="jump"><a href="https://www.youtube.com/watch?v={video}" data-yt="{video}">'
                    f'<img-v style="background-image:url(https://i.ytimg.com/vi/{video}/mqdefault.jpg)"></img-v>'
